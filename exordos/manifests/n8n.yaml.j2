@@ -1,0 +1,222 @@
+name: n8n
+tags:
+- user
+description: Fair-code platform for building AI agents and workflow automations on a visual canvas with 1500+ integrations.
+schema_version: 1
+version: "{{ version }}"
+api_version: v1
+requirements:
+  core:
+    from_version: 0.0.0
+imports:
+  var_default_cores:
+    element: $core
+    kind: resource
+    link: $core.vs.variables.$default_cores
+  var_default_ram:
+    element: $core
+    kind: resource
+    link: $core.vs.variables.$default_ram
+  core_lb:
+    element: $core
+    kind: resource
+    link: $core.network.lb.$core_lb
+resources:
+  $core.compute.nodes:
+    n8n_node:
+      name: n8n
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      cores: $n8n.imports.$var_default_cores:value
+      ram: $n8n.imports.$var_default_ram:value
+      disk_spec:
+        kind: disks
+        disks:
+        - size: 16
+          image: "{{ images.n8n }}"
+          label: root
+        - size: $core.vs.variables.$n8n_data_disk_size:value
+          label: data
+  $core.vs.variables:
+    n8n_realm_ingress_ipv4:
+      name: n8n_realm_ingress_ipv4
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      setter:
+        kind: selector
+        selector_strategy: latest
+    n8n_realm_public_scheme:
+      name: n8n_realm_public_scheme
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      setter:
+        kind: selector
+        selector_strategy: latest
+    n8n_data_disk_size:
+      name: n8n_data_disk_size
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      setter:
+        kind: selector
+        selector_strategy: latest
+  $core.vs.values:
+    n8n_realm_ingress_ipv4:
+      name: n8n_realm_ingress_ipv4
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      variable: $core.vs.variables.$n8n_realm_ingress_ipv4:uuid
+      value: 10.20.0.2
+    n8n_realm_public_scheme:
+      name: n8n_realm_public_scheme
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      variable: $core.vs.variables.$n8n_realm_public_scheme:uuid
+      value: https
+    n8n_data_disk_size:
+      name: n8n data disk size
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      value: 10
+      variable: $core.vs.variables.$n8n_data_disk_size:uuid
+  $core.config.configs:
+    n8n_env:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      path: /etc/n8n/n8n.env
+      target:
+        kind: node
+        node: $core.compute.nodes.$n8n_node:uuid
+      on_change:
+        kind: shell
+        command: systemctl restart 'exordos_srv_n8n-*'
+      body:
+        kind: text
+        content: |
+          f"
+          # External domain the instance is reached on. Leave null for no custom domain; the realm's published address is available as EXORDOS_PUBLIC_URL.
+          # domain: the deployer's own domain - none yet; the address the realm publishes the application at is EXORDOS_PUBLIC_URL.
+          # Database backend. sqlite keeps data in the user folder; postgresdb needs an external PostgreSQL.
+          DB_TYPE=sqlite
+          # Host used when n8n builds absolute URLs: the host the realm publishes this instance on.
+          N8N_HOST={$core.dns.domains.records.$n8n_dns:full_name}
+          # Base path the editor is served under.
+          N8N_PATH=/
+          # TCP port the n8n server listens on.
+          N8N_PORT=5678
+          # Node runtime environment.
+          NODE_ENV=production
+          # Scheme used in generated URLs: the realm's public scheme (https on a managed realm, http on a local stand).
+          N8N_PROTOCOL={$core.vs.variables.$n8n_realm_public_scheme:value}
+          # Number of reverse proxies in front of n8n (the realm load balancer).
+          N8N_PROXY_HOPS=1
+          # Data directory holding the SQLite database, generated config/keys, binary data and custom nodes.
+          N8N_USER_FOLDER=/var/lib/n8n
+          # Public base URL for webhook endpoints: the realm's public URL, so external calls return to this instance.
+          N8N_WEBHOOK_URL='{$core.vs.variables.$n8n_realm_public_scheme:value}://{$core.dns.domains.records.$n8n_dns:full_name}/'
+          # Timezone used by cron/schedule triggers.
+          GENERIC_TIMEZONE=UTC
+          # Mark session cookies Secure; keep true behind HTTPS.
+          N8N_SECURE_COOKIE=true
+          # Default UI language.
+          N8N_DEFAULT_LOCALE=en
+          # Bind address; 0.0.0.0 so the realm load balancer can reach it.
+          N8N_LISTEN_ADDRESS=0.0.0.0
+          # Public base URL of the editor used in emails and links: the realm's public URL.
+          N8N_EDITOR_BASE_URL='{$core.vs.variables.$n8n_realm_public_scheme:value}://{$core.dns.domains.records.$n8n_dns:full_name}/'
+          # Switched off (reaches api.n8n.io by default, like the templates gallery and version notifications): dynamic banners.
+          N8N_DYNAMIC_BANNERS_ENABLED=false
+          # Switched off (the plan's dependencies): Redis for queue/scaling mode and Redis cache backend.
+          EXECUTIONS_MODE=regular
+          # Switched off (the plan's dependencies): S3/Azure object storage for binary and execution data.
+          # N8N_DEFAULT_BINARY_DATA_MODE: left unset - off without it.
+          # Switched off (the plan's dependencies): SMTP server for outbound email and user invites.
+          # N8N_EMAIL_MODE: left unset - off without it.
+          # Switched off (the plan's dependencies): Diagnostics/telemetry and Sentry error reporting.
+          N8N_DIAGNOSTICS_ENABLED=false
+          # SENTRY_DSN: left unset - off without it.
+          # Switched off (the plan's dependencies): Version notifications from api.n8n.io.
+          N8N_VERSION_NOTIFICATIONS_ENABLED=false
+          # Switched off (the plan's dependencies): Workflow templates gallery from api.n8n.io.
+          N8N_TEMPLATES_ENABLED=false
+          # Switched off (the plan's dependencies): External LLM provider for AI features and the Assistant.
+          # N8N_AI_ENABLED: left unset - off without it.
+          N8N_ENCRYPTION_KEY='{$core.secret.passwords.$n8n_secret_n8n_encryption_key:value}'
+          N8N_USER_MANAGEMENT_JWT_SECRET='{$core.secret.passwords.$n8n_secret_n8n_user_management_jwt_secret:value}'
+          # The address users open the application at, as the realm publishes it: its base URL, allowed hosts and origins.
+          EXORDOS_PUBLIC_URL='{$core.vs.variables.$n8n_realm_public_scheme:value}://{$core.dns.domains.records.$n8n_dns:full_name}'
+          "
+  $core.em.services:
+    n8n_n8n:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      name: n8n-n8n
+      path: /opt/n8n/exordos/images/run.sh . node packages/cli/bin/n8n start
+      user: root
+      target:
+        kind: node
+        node: $core.compute.nodes.$n8n_node:uuid
+      service_type:
+        kind: simple
+        count: 1
+      target_status: enabled
+  $n8n.imports.$core_lb.backend_pools:
+    n8n_ui_pool:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      parent: $n8n.imports.$core_lb:uuid
+      endpoints:
+      - kind: host
+        host: $core.compute.nodes.$n8n_node:default_network:ipv4
+        port: 5678
+        weight: 1
+  $core.dns.domains.records:
+    n8n_dns:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      domain: b8617d7e-7ad0-4bd3-9cf4-4ee2b7a886b8
+      type: A
+      record:
+        kind: A
+        name: n8n
+        address: $core.vs.variables.$n8n_realm_ingress_ipv4:value
+  $n8n.imports.$core_lb.vhosts:
+    n8n_http:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      parent: $n8n.imports.$core_lb:uuid
+      domains:
+      - $core.dns.domains.records.$n8n_dns:full_name
+      protocol: http
+      port: 80
+  $core.network.lb.$core_lb.vhosts.$n8n_http.routes:
+    n8n_ui_route:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      parent: $core.network.lb.$core_lb.vhosts.$n8n_http:uuid
+      condition:
+        kind: prefix
+        value: /
+        allowed_ips:
+        - 0.0.0.0/0
+        actions:
+        - kind: backend
+          pool: $core.network.lb.$core_lb.backend_pools.$n8n_ui_pool:uuid
+          protocol:
+            kind: http
+        modifiers:
+        - kind: auto_header
+          headers:
+          - Host
+          - X-Forwarded-For
+          - X-Forwarded-Port
+          - X-Forwarded-Proto
+          - X-Forwarded-Prefix
+  $core.secret.passwords:
+    n8n_secret_n8n_encryption_key:
+      name: n8n_secret_n8n_encryption_key
+      description: n8n N8N_ENCRYPTION_KEY
+      constructor:
+        kind: plain
+      method: AUTO_HEX
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+    n8n_secret_n8n_user_management_jwt_secret:
+      name: n8n_secret_n8n_user_management_jwt_secret
+      description: n8n N8N_USER_MANAGEMENT_JWT_SECRET
+      constructor:
+        kind: plain
+      method: AUTO_HEX
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+exports:
+  var_n8n_realm_ingress_ipv4:
+    link: $core.vs.variables.$n8n_realm_ingress_ipv4
+  var_n8n_realm_public_scheme:
+    link: $core.vs.variables.$n8n_realm_public_scheme
+  elementizer_publication_pool_n8n_ui_pool:
+    link: $core.network.lb.$core_lb.backend_pools.$n8n_ui_pool
